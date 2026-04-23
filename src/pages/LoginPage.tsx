@@ -5,10 +5,15 @@ import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { toast } from '../components/ui/Toast'
 
-type Mode = 'login' | 'register' | 'forgot'
+type Mode = 'login' | 'register' | 'forgot' | 'reset'
 
-export function LoginPage() {
-  const [mode, setMode] = useState<Mode>('login')
+interface LoginPageProps {
+  initialMode?: Mode
+  onResetDone?: () => void
+}
+
+export function LoginPage({ initialMode = 'login', onResetDone }: LoginPageProps) {
+  const [mode, setMode] = useState<Mode>(initialMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -68,6 +73,25 @@ export function LoginPage() {
     }
   }
 
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (password !== confirmPassword) { toast.error('Passwords do not match'); return }
+    if (password.length < 6) { toast.error('Password must be at least 6 characters'); return }
+    setLoading(true)
+    try {
+      const { error } = await supabase.auth.updateUser({ password })
+      if (error) throw error
+      toast.success('Password updated successfully')
+      await supabase.auth.signOut()
+      onResetDone?.()
+      reset('login')
+    } catch (err: any) {
+      toast.error(err.message || 'Could not update password')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-[#0A0F1E] flex items-center justify-center px-4">
       <div className="w-full max-w-sm">
@@ -92,13 +116,15 @@ export function LoginPage() {
               <form onSubmit={handleLogin} className="flex flex-col gap-4">
                 <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com" required autoComplete="email" />
-                <Input label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••" required autoComplete="current-password" />
-                <button type="button" onClick={() => reset('forgot')}
-                  className="text-xs text-blue-600 dark:text-blue-400 text-right -mt-2 hover:underline">
-                  Forgot password?
-                </button>
-                <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
+                <div>
+                  <Input label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••" required autoComplete="current-password" />
+                  <button type="button" onClick={() => reset('forgot')}
+                    className="text-xs text-blue-600 dark:text-blue-400 mt-1 hover:underline float-right">
+                    Forgot password?
+                  </button>
+                </div>
+                <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full mt-1">
                   Sign In
                 </Button>
               </form>
@@ -120,8 +146,7 @@ export function LoginPage() {
                 <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com" required autoComplete="email" />
                 <Input label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••" required autoComplete="new-password"
-                  hint="Minimum 6 characters" />
+                  placeholder="••••••••" required autoComplete="new-password" hint="Minimum 6 characters" />
                 <Input label="Confirm Password" type="password" value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••" required autoComplete="new-password" />
@@ -144,10 +169,10 @@ export function LoginPage() {
               <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">Reset password</h2>
               {forgotSent ? (
                 <div className="text-center py-4">
-                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">Email sent to</p>
+                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-1">Reset link sent to</p>
                   <p className="font-medium text-gray-900 dark:text-gray-100 mb-4">{email}</p>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mb-5">
-                    Check your inbox and follow the link to reset your password.
+                    Check your inbox and click the link to set a new password.
                   </p>
                   <Button variant="secondary" size="sm" onClick={() => reset('login')}>
                     Back to Sign In
@@ -172,6 +197,27 @@ export function LoginPage() {
                   </p>
                 </>
               )}
+            </>
+          )}
+
+          {/* ── SET NEW PASSWORD (recovery link) ── */}
+          {mode === 'reset' && (
+            <>
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-1">Set new password</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">
+                Choose a new password for your account.
+              </p>
+              <form onSubmit={handleResetPassword} className="flex flex-col gap-4">
+                <Input label="New Password" type="password" value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••" required autoComplete="new-password" hint="Minimum 6 characters" />
+                <Input label="Confirm Password" type="password" value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="••••••••" required autoComplete="new-password" />
+                <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
+                  Update Password
+                </Button>
+              </form>
             </>
           )}
         </div>

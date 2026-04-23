@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import React, { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { supabase } from './lib/supabase'
@@ -35,6 +35,7 @@ const queryClient = new QueryClient({
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, loading, setUser, setRole, setLoading } = useAuthStore()
+  const [recovering, setRecovering] = React.useState(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -50,7 +51,13 @@ function AuthGate({ children }: { children: React.ReactNode }) {
       setLoading(false)
     })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecovering(true)
+        setUser(session?.user || null)
+        return
+      }
+      setRecovering(false)
       setUser(session?.user || null)
       if (session?.user) {
         supabase
@@ -75,6 +82,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     )
   }
 
+  if (recovering) return <LoginPage initialMode="reset" onResetDone={() => setRecovering(false)} />
   if (!user) return <LoginPage />
   return <>{children}</>
 }
