@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply font-sans text-sm antialiased;
+    background-color: var(--bg);
+    color: var(--text);
+    margin: 0;
+  }
+
+  :root {
+    --bg: #F8FAFC;
+    --sidebar: #FFFFFF;
+    --card: #FFFFFF;
+    --text: #0F172A;
+    --muted: #64748B;
+    --border: #E2E8F0;
+  }
+
+  .dark {
+    --bg: #0A0F1E;
+    --sidebar: #080C18;
+    --card: #111827;
+    --text: #E2E8F0;
+    --muted: #64748B;
+    --border: #1F2D45;
+  }
+}
+
+@layer utilities {
+  .bg-app { background-color: var(--bg); }
+  .bg-sidebar { background-color: var(--sidebar); }
+  .bg-card { background-color: var(--card); }
+  .text-primary { color: var(--text); }
+  .text-muted-app { color: var(--muted); }
+  .border-app { border-color: var(--border); }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: #4B5563;
+    border-radius: 9999px;
+  }
+}
+
+@keyframes pulse-alert {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.animate-pulse-alert {
+  animation: pulse-alert 2s ease-in-out infinite;
+}
