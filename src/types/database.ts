@@ -151,7 +151,7 @@ export interface PurchaseOrder {
   total_cost: number | null
   order_date: string | null
   expected_arrival: string | null
-  status: 'suggested' | 'draft' | 'sent' | 'confirmed' | 'received' | 'cancelled'
+  status: 'pending_for_approval' | 'approved' | 'confirmed' | 'cancelled'
   notes: string | null
   created_at: string
 }

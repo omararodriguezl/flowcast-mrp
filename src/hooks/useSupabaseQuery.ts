@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { toast } from '../components/ui/Toast'
+import { getSuggestedPOs } from '../services/mrpEngine'
 import type { RawMaterial, Supply, Client, FinishedProduct, SalesOrder, PurchaseOrder, Supplier, StockMovement } from '../types/database'
 
 // ─── Suppliers ───────────────────────────────────────────────────────────────
@@ -269,7 +270,12 @@ export function useCreateSalesOrder() {
       if (le) throw le
       return so
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['sales_orders'] }); qc.invalidateQueries({ queryKey: ['sales_orders_all'] }); toast.success('Order created') },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sales_orders'] })
+      qc.invalidateQueries({ queryKey: ['sales_orders_all'] })
+      qc.invalidateQueries({ queryKey: ['forecast'] })
+      toast.success('Order created')
+    },
     onError: (e: Error) => toast.error(e.message),
   })
 }
@@ -284,7 +290,11 @@ export function useUpdateOrderStatus() {
         .eq('id', id)
       if (error) throw error
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['sales_orders'] }); qc.invalidateQueries({ queryKey: ['sales_orders_all'] }) },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sales_orders'] })
+      qc.invalidateQueries({ queryKey: ['sales_orders_all'] })
+      qc.invalidateQueries({ queryKey: ['forecast'] })
+    },
     onError: (e: Error) => toast.error(e.message),
   })
 }
@@ -318,8 +328,21 @@ export function useUpsertPurchaseOrder() {
         if (error) throw error
       }
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['purchase_orders'] }); toast.success('Purchase order saved') },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['purchase_orders'] })
+      qc.invalidateQueries({ queryKey: ['forecast'] })
+      qc.invalidateQueries({ queryKey: ['suggested_pos'] })
+      toast.success('Purchase order saved')
+    },
     onError: (e: Error) => toast.error(e.message),
+  })
+}
+
+export function useSuggestedPOs() {
+  return useQuery({
+    queryKey: ['suggested_pos'],
+    queryFn: getSuggestedPOs,
+    staleTime: 5 * 60 * 1000,
   })
 }
 
@@ -393,7 +416,76 @@ export function useUpsertClientProductConfig() {
     },
     onSuccess: (_, vars) => {
       qc.invalidateQueries({ queryKey: ['client_product_config', vars.client_id] })
+      qc.invalidateQueries({ queryKey: ['client_product_config_all'] })
+      qc.invalidateQueries({ queryKey: ['product_configs', vars.product_id] })
       toast.success('Config saved')
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
+}
+
+export function useProductConfigs(productId: string) {
+  return useQuery({
+    queryKey: ['product_configs', productId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('client_product_config')
+        .select('*, clients(name)')
+        .eq('product_id', productId)
+      if (error) throw error
+      return data
+    },
+    enabled: !!productId,
+  })
+}
+
+export function useDeleteClientProductConfig() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ clientId, productId }: { clientId: string; productId: string }) => {
+      const { error } = await supabase
+        .from('client_product_config')
+        .delete()
+        .eq('client_id', clientId)
+        .eq('product_id', productId)
+      if (error) throw error
+    },
+    onSuccess: (_, vars) => {
+      qc.invalidateQueries({ queryKey: ['product_configs', vars.productId] })
+      qc.invalidateQueries({ queryKey: ['client_product_config', vars.clientId] })
+      qc.invalidateQueries({ queryKey: ['client_product_config_all'] })
+      toast.success('Client binding removed')
+    },
+    onError: (e: Error) => toast.error(e.message),
+  })
+}
+
+export function useAllClientProductConfigs() {
+  return useQuery({
+    queryKey: ['client_product_config_all'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('client_product_config').select('client_id, product_id')
+      if (error) throw error
+      return data as { client_id: string; product_id: string }[]
+    },
+  })
+}
+
+export function useConvertForecastToConfirmed() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('sales_orders')
+        .update({ order_type: 'confirmed', status: 'confirmed', updated_at: new Date().toISOString() })
+        .eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['sales_orders'] })
+      qc.invalidateQueries({ queryKey: ['sales_orders_all'] })
+      qc.invalidateQueries({ queryKey: ['forecast'] })
+      toast.success('Forecast converted to confirmed order')
     },
     onError: (e: Error) => toast.error(e.message),
   })

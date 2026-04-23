@@ -2,21 +2,23 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, ChevronDown, ChevronRight, AlertCircle } from 'lucide-react'
 import { format, addDays } from 'date-fns'
-import { useSalesOrdersAll, useCreateSalesOrder, useUpdateOrderStatus, useClients, useProducts } from '../hooks/useSupabaseQuery'
-import { useClientProductConfigs } from '../hooks/useSupabaseQuery'
-import { consumeInventoryForOrder } from '../services/mrpEngine'
+import {
+  useSalesOrdersAll, useCreateSalesOrder, useUpdateOrderStatus,
+  useClients, useProducts, useClientProductConfigs,
+  useAllClientProductConfigs, useConvertForecastToConfirmed,
+} from '../hooks/useSupabaseQuery'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Table, Thead, Tbody, Th, Td, Tr, EmptyRow } from '../components/ui/Table'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { Input, Select, Textarea } from '../components/ui/Input'
+import { SearchableSelect } from '../components/ui/SearchableSelect'
 import { Badge } from '../components/ui/Badge'
 import { PageSpinner } from '../components/ui/Spinner'
 import { toast } from '../components/ui/Toast'
-import { useAuthStore } from '../stores/authStore'
 
-const STATUS_COLORS: Record<string, 'gray' | 'blue' | 'orange' | 'purple' | 'green' | 'red'> = {
-  draft: 'gray', confirmed: 'blue', in_production: 'orange', shipped: 'purple', delivered: 'green', cancelled: 'red',
+const STATUS_COLORS: Record<string, 'gray' | 'blue' | 'red'> = {
+  draft: 'gray', confirmed: 'blue', cancelled: 'red',
 }
 
 type OrderLine = { product_id: string; quantity: string; unit_price: string; error?: string }
@@ -26,16 +28,16 @@ export function SalesOrdersPage() {
   const { data: orders, isLoading } = useSalesOrdersAll()
   const { data: clients } = useClients()
   const { data: products } = useProducts()
+  const { data: allConfigs } = useAllClientProductConfigs()
   const createOrder = useCreateSalesOrder()
   const updateStatus = useUpdateOrderStatus()
-  const { user } = useAuthStore()
+  const convertForecast = useConvertForecastToConfirmed()
 
   const [expanded, setExpanded] = useState<string | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [filterStatus, setFilterStatus] = useState('all')
   const [filterType, setFilterType] = useState('all')
 
-  // Create order form
   const [clientId, setClientId] = useState('')
   const [orderType, setOrderType] = useState<'confirmed' | 'forecast'>('confirmed')
   const [requestedDate, setRequestedDate] = useState('')
@@ -57,6 +59,14 @@ export function SalesOrdersPage() {
       })()
     : format(addDays(new Date(), 1), 'yyyy-MM-dd')
 
+  const availableProducts = clientId
+    ? (products || []).filter((p) => {
+        const boundToThis = allConfigs?.some((c) => c.product_id === p.id && c.client_id === clientId)
+        const unbound = !allConfigs?.some((c) => c.product_id === p.id)
+        return boundToThis || unbound
+      })
+    : (products || [])
+
   const addLine = () => setLines([...lines, { product_id: '', quantity: '', unit_price: '' }])
   const removeLine = (i: number) => setLines(lines.filter((_, idx) => idx !== i))
   const updateLine = (i: number, field: keyof OrderLine, value: string) => {
@@ -64,7 +74,6 @@ export function SalesOrdersPage() {
     updated[i] = { ...updated[i], [field]: value, error: undefined }
     setLines(updated)
 
-    // Validate MOQ
     if (field === 'quantity' && updated[i].product_id && clientId && clientConfigs) {
       const cfg = clientConfigs.find((c: any) => c.product_id === updated[i].product_id)
       if (cfg && parseFloat(value) < cfg.moq) {
@@ -82,7 +91,6 @@ export function SalesOrdersPage() {
     const validLines = lines.filter((l) => l.product_id && l.quantity)
     if (!validLines.length) { toast.error('Add at least one product'); return }
 
-    // Generate order number
     const orderNumber = `SO-${format(new Date(), 'yyyy')}-${Math.floor(Math.random() * 9000 + 1000)}`
 
     await createOrder.mutateAsync({
@@ -97,13 +105,6 @@ export function SalesOrdersPage() {
     setModalOpen(false)
     setClientId(''); setOrderType('confirmed'); setRequestedDate(''); setNotes('')
     setLines([{ product_id: '', quantity: '', unit_price: '' }])
-  }
-
-  const handleStartProduction = async (orderId: string) => {
-    if (!user) return
-    await updateStatus.mutateAsync({ id: orderId, status: 'in_production' })
-    await consumeInventoryForOrder(orderId, user.id)
-    toast.success('Order moved to production — inventory consumed')
   }
 
   if (isLoading) return <PageSpinner />
@@ -125,9 +126,7 @@ export function SalesOrdersPage() {
                 <option value="all">All Status</option>
                 <option value="draft">Draft</option>
                 <option value="confirmed">Confirmed</option>
-                <option value="in_production">In Production</option>
-                <option value="shipped">Shipped</option>
-                <option value="delivered">Delivered</option>
+                <option value="cancelled">Cancelled</option>
               </select>
               <Button variant="primary" size="sm" icon={<Plus size={13} />} onClick={() => setModalOpen(true)}>{t('orders.add')}</Button>
             </div>
@@ -158,18 +157,15 @@ export function SalesOrdersPage() {
                   <Td>{o.sales_order_lines?.length || 0} lines</Td>
                   <Td><Badge variant={STATUS_COLORS[o.status] || 'gray'}>{t(`orders.status.${o.status}`)}</Badge></Td>
                   <Td>
-                    <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex gap-1 flex-wrap" onClick={(e) => e.stopPropagation()}>
                       {o.status === 'draft' && (
                         <Button variant="secondary" size="xs" onClick={() => updateStatus.mutate({ id: o.id, status: 'confirmed' })}>Confirm</Button>
                       )}
-                      {o.status === 'confirmed' && (
-                        <Button variant="success" size="xs" onClick={() => handleStartProduction(o.id)}>→ Production</Button>
+                      {o.order_type === 'forecast' && o.status !== 'cancelled' && (
+                        <Button variant="primary" size="xs" loading={convertForecast.isPending} onClick={() => convertForecast.mutate(o.id)}>→ Confirmed</Button>
                       )}
-                      {o.status === 'in_production' && (
-                        <Button variant="secondary" size="xs" onClick={() => updateStatus.mutate({ id: o.id, status: 'shipped' })}>Ship</Button>
-                      )}
-                      {o.status === 'shipped' && (
-                        <Button variant="primary" size="xs" onClick={() => updateStatus.mutate({ id: o.id, status: 'delivered' })}>Deliver</Button>
+                      {o.status !== 'cancelled' && (
+                        <Button variant="danger" size="xs" onClick={() => updateStatus.mutate({ id: o.id, status: 'cancelled' })}>Cancel</Button>
                       )}
                     </div>
                   </Td>
@@ -199,7 +195,6 @@ export function SalesOrdersPage() {
         </Table>
       </Card>
 
-      {/* Create Order Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={t('orders.add')} size="2xl"
         footer={<><Button variant="secondary" onClick={() => setModalOpen(false)}>{t('common.cancel')}</Button><Button variant="primary" loading={createOrder.isPending} onClick={handleCreate}>{t('common.create')}</Button></>}>
         <div className="space-y-4">
@@ -229,10 +224,12 @@ export function SalesOrdersPage() {
                 return (
                   <div key={i} className="grid grid-cols-12 gap-2 items-start">
                     <div className="col-span-6">
-                      <select value={line.product_id} onChange={(e) => updateLine(i, 'product_id', e.target.value)} className="w-full text-sm border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-2 py-1.5">
-                        <option value="">Select product...</option>
-                        {(products || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                      </select>
+                      <SearchableSelect
+                        value={line.product_id}
+                        onChange={(val) => updateLine(i, 'product_id', val)}
+                        options={availableProducts.map((p) => ({ value: p.id, label: p.name }))}
+                        placeholder="Search product..."
+                      />
                       {line.error && <p className="text-xs text-red-500 mt-0.5 flex items-center gap-1"><AlertCircle size={10} />{line.error}</p>}
                     </div>
                     <div className="col-span-3">

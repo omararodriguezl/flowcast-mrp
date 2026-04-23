@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, Pencil, ChevronDown, ChevronRight } from 'lucide-react'
-import { useClients, useUpsertClient, useClientProductConfigs, useUpsertClientProductConfig } from '../hooks/useSupabaseQuery'
+import { Plus, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
+import { useClients, useUpsertClient, useClientProductConfigs, useUpsertClientProductConfig, useDeleteClientProductConfig } from '../hooks/useSupabaseQuery'
 import { useProducts } from '../hooks/useSupabaseQuery'
 
+import { SearchableSelect } from '../components/ui/SearchableSelect'
 import { Card, CardHeader } from '../components/ui/Card'
 import { Table, Thead, Tbody, Th, Td, Tr, EmptyRow } from '../components/ui/Table'
 import { Button } from '../components/ui/Button'
@@ -108,6 +109,7 @@ function ClientProductConfigSection({ clientId }: { clientId: string }) {
   const { data: configs } = useClientProductConfigs(clientId)
   const { data: products } = useProducts()
   const upsert = useUpsertClientProductConfig()
+  const remove = useDeleteClientProductConfig()
 
   const [editing, setEditing] = useState<any | null>(null)
   const [moq, setMoq] = useState('1')
@@ -144,6 +146,7 @@ function ClientProductConfigSection({ clientId }: { clientId: string }) {
               <span>Cartera: <strong className="text-gray-800 dark:text-gray-200">{cfg.dias_cartera}d</strong></span>
               {cfg.sale_price_override && <span>Price: <strong className="text-gray-800 dark:text-gray-200">${cfg.sale_price_override}</strong></span>}
               <Button variant="ghost" size="xs" icon={<Pencil size={11} />} onClick={() => openEdit(cfg)} />
+              <button onClick={() => remove.mutate({ clientId, productId: cfg.product_id })} className="text-gray-300 hover:text-red-500"><Trash2 size={11} /></button>
             </div>
           </div>
         ))}
@@ -154,10 +157,12 @@ function ClientProductConfigSection({ clientId }: { clientId: string }) {
         <div className="mt-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-3 grid grid-cols-2 md:grid-cols-4 gap-2">
           {!editing && (
             <div className="col-span-2 md:col-span-4">
-              <select value={prodId} onChange={(e) => setProdId(e.target.value)} className="w-full text-xs border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-2 py-1.5">
-                <option value="">Select product...</option>
-                {(products || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              <SearchableSelect
+                value={prodId}
+                onChange={setProdId}
+                options={(products || []).map((p) => ({ value: p.id, label: p.name }))}
+                placeholder="Search product..."
+              />
             </div>
           )}
           <Input label="MOQ" type="number" value={moq} onChange={(e) => setMoq(e.target.value)} />
