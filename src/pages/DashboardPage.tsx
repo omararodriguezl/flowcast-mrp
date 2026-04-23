@@ -178,8 +178,8 @@ export function DashboardPage() {
                   <Td>{(po as any).suppliers?.name || <span className="text-red-400">Unassigned</span>}</Td>
                   <Td>{po.expected_arrival ? format(new Date(po.expected_arrival), 'MMM d') : '—'}</Td>
                   <Td>
-                    <Badge variant={po.status === 'received' ? 'green' : po.status === 'confirmed' ? 'blue' : po.status === 'sent' ? 'purple' : po.status === 'suggested' ? 'orange' : 'gray'}>
-                      {po.status}
+                    <Badge variant={po.status === 'confirmed' ? 'green' : po.status === 'approved' ? 'blue' : po.status === 'pending_for_approval' ? 'orange' : 'gray'}>
+                      {po.status === 'pending_for_approval' ? 'Pending' : po.status}
                     </Badge>
                   </Td>
                 </Tr>
